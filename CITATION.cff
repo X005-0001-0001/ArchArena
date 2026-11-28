@@ -19,7 +19,7 @@ abstract: >-
   subjective judgment.
 version: 1.0.0
 date-released: 2026-11-28
-license: "AGPL-3.0"
+license: "MIT"
 repository-code: "https://github.com/X005-0001-0001/ArchArena"
 url: "https://github.com/X005-0001-0001/ArchArena"
 identifiers:

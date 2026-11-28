@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://doi.org/10.5281/zenodo.XXXXXXX"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXX.svg" alt="DOI"></a>
   <a href="https://github.com/X005-0001-0001/ArchArena"><img src="https://img.shields.io/badge/GitHub-ArchArena-181717?logo=github" alt="GitHub"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10+-blue.svg" alt="Python 3.10+"></a>
   <a href="https://pytorch.org/"><img src="https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch" alt="PyTorch"></a>
   <a href="https://orcid.org/0009-0006-4332-1295"><img src="https://img.shields.io/badge/ORCID-0009--0006--4332--1295-green" alt="ORCID"></a>
@@ -396,7 +396,7 @@ snapshots (each release gets its own Zenodo DOI).
   year    = {2026},
   doi     = {10.5281/zenodo.XXXXXXX},
   url     = {https://github.com/X005-0001-0001/ArchArena},
-  license = {AGPL-3.0}
+  license = {MIT}
 }
 ```
 
@@ -404,7 +404,11 @@ Metadata in [`CITATION.cff`](CITATION.cff). Concept DOI in [`DOI.txt`](DOI.txt).
 
 ## License
 
-**AGPL-3.0** — see [LICENSE](LICENSE).
+**MIT** — see [LICENSE](LICENSE).
+
+MIT was chosen deliberately. A benchmark is only useful if people run it,
+extend it, and build boards on their own hardware. A copyleft licence would
+create friction for exactly the adoption this project needs.
 
 ---
 

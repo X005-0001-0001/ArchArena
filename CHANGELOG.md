@@ -72,3 +72,10 @@ parameter count outside the budget band.
 - Five rounds averages seed noise but does not remove a model's systematic style.
 - Perplexity is not capability; this measures architecture research under a
   fixed budget.
+
+### Licence
+
+Released under **MIT**. A benchmark is only useful if people run it, extend it,
+and build boards on their own hardware; copyleft would create friction for
+exactly the adoption this project needs.
+

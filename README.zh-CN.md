@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://doi.org/10.5281/zenodo.XXXXXXX"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.XXXXXXX.svg" alt="DOI"></a>
   <a href="https://github.com/X005-0001-0001/ArchArena"><img src="https://img.shields.io/badge/GitHub-ArchArena-181717?logo=github" alt="GitHub"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10+-blue.svg" alt="Python 3.10+"></a>
   <a href="https://pytorch.org/"><img src="https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch" alt="PyTorch"></a>
   <a href="https://orcid.org/0009-0006-4332-1295"><img src="https://img.shields.io/badge/ORCID-0009--0006--4332--1295-green" alt="ORCID"></a>
@@ -339,7 +339,7 @@ TinyStories 的 `train` 和 `validation` 切分**不互斥**。约 3.6% 的验�
   year    = {2026},
   doi     = {10.5281/zenodo.XXXXXXX},
   url     = {https://github.com/X005-0001-0001/ArchArena},
-  license = {AGPL-3.0}
+  license = {MIT}
 }
 ```
 
@@ -347,7 +347,10 @@ TinyStories 的 `train` 和 `validation` 切分**不互斥**。约 3.6% 的验�
 
 ## 许可
 
-**AGPL-3.0** —— 见 [LICENSE](LICENSE)。
+**MIT** —— 见 [LICENSE](LICENSE)。
+
+选 MIT 是刻意的。一个榜单只有被人跑、被人扩展、被人用自己的硬件复现，才有价值。
+copyleft 恰恰会给这个项目最需要的"被采用"制造摩擦。
 
 ---
 
