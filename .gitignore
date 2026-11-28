@@ -1,0 +1,33 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# ---- datasets: far too large for git (60M train + 3 x 500k eval) ----
+data/train.npy
+data/dev.npy
+data/*_text.txt
+holdout/
+*.npy
+*.npz
+
+# The dataset is regenerated deterministically by arena/setup_data.py and its
+# sha256 is pinned in data/lock.json. Never commit the arrays.
+
+# ---- runtime output ----
+leaderboard.json
+LEADERBOARD.md
+audits/
+runs/
+submissions/
+_send/
+_shadow/
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/

@@ -1,0 +1,38 @@
+cff-version: 1.2.0
+message: "If you use this software or its benchmark results, please cite it as below."
+authors:
+  - family-names: "Zeng"
+    given-names: "Naiqi"
+    orcid: "https://orcid.org/0009-0006-4332-1295"
+title: "ArchArena: A Benchmark for Neural Architecture Invention"
+abstract: >-
+  ArchArena is a leaderboard that measures whether a language model can design
+  a neural network rather than recall a memorised answer. Each submission
+  replaces only the body of a frozen 2.77M-parameter GPT shell and is trained
+  for exactly one epoch on 60M tokens under a locked recipe. It is scored on
+  three objective axes -- perplexity on a hidden validation set (70%), FLOPs per
+  token (15%), and sample efficiency (15%) -- against a reference 11-layer
+  Transformer that scores 100.00. Because the answer space is the space of all
+  neural architectures, there is no answer key to memorise, and because the
+  hidden set is a different sample of text, overfitting the public dev set does
+  not transfer. The benchmark reports a reproducible number without relying on
+  subjective judgment.
+version: 1.0.0
+date-released: 2026-11-28
+license: "AGPL-3.0"
+repository-code: "https://github.com/X005-0001-0001/ArchArena"
+url: "https://github.com/X005-0001-0001/ArchArena"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.XXXXXXX"
+    description: "Zenodo concept DOI (all versions; per-version DOIs on Zenodo)"
+keywords:
+  - leaderboard
+  - benchmark
+  - neural-architecture-search
+  - architecture-design
+  - language-model
+  - perplexity
+  - evaluation
+  - contamination-resistant
+  - pytorch

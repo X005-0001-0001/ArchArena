@@ -1,0 +1,8 @@
+10.5281/zenodo.XXXXXXX
+
+Concept DOI: 10.5281/zenodo.XXXXXXX
+Version DOIs (main line):
+  1.0.0  <filled in when the first release is published>
+
+Replace every XXXXXXX above after the first Zenodo release. The concept DOI
+resolves to the latest version; each version gets its own DOI on Zenodo.
