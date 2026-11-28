@@ -51,19 +51,80 @@ def rel(p):
 def cmd_new(args):
     d = ws(args.ai, args.round)
     if os.path.exists(d):
+        # "exists" is not the same as "complete". A failed or interrupted first
+        # attempt leaves a partial directory, and reusing it silently produces a
+        # workspace with no README/body and a confusing crash further down.
+        required = ("README.md", "body.py", os.path.join("data", "train.npy"))
+        missing = [n for n in required if not os.path.exists(os.path.join(d, n))]
+        if missing:
+            raise SystemExit(
+                f"{rel(d)} exists but is incomplete (missing "
+                f"{', '.join(missing)}).\n"
+                f"It is probably left over from an interrupted run. Delete it "
+                f"and retry:\n"
+                f"  rm -rf {d}\n")
         print(f"Workspace already exists: {rel(d)}")
         print("Reusing it. (Nothing was overwritten.)\n")
     else:
-        subprocess.run([sys.executable,
-                        os.path.join(HERE, "make_workspace.py"),
-                        "--out", d], check=True)
+        # Fail with an instruction rather than a traceback: the most common
+        # first-run mistake is skipping setup_data.py, and the subprocess error
+        # it produces says nothing about that.
+        need = [os.path.join(ROOT, "data", n)
+                for n in ("train.npy", "dev.npy", "tokenizer.json")]
+        missing = [rel(p) for p in need if not os.path.exists(p)]
+        if missing:
+            raise SystemExit(
+                "cannot build a workspace yet - missing data:\n"
+                + "".join(f"  {m}\n" for m in missing)
+                + "\nRun this first (downloads TinyStories, ~10 min, ~2.5 GB):\n"
+                + "  python arena/setup_data.py\n")
+        try:
+            subprocess.run([sys.executable,
+                            os.path.join(HERE, "make_workspace.py"),
+                            "--out", d], check=True)
+        except subprocess.CalledProcessError as e:
+            raise SystemExit(
+                f"make_workspace.py failed (exit {e.returncode}). "
+                f"Re-run it directly to see the full error:\n"
+                f"  python arena/make_workspace.py --out {d}")
         print()
 
     # The paste bundle: prompt + the three files the AI must read to start.
+    # PROMPT.md lives at the repo root so a user can edit the wording without
+    # touching the referee. docs/prompt.md is the documented copy.
     prompt_path = os.path.join(ROOT, "PROMPT.md")
+    if not os.path.exists(prompt_path):
+        raise SystemExit(
+            f"missing {rel(prompt_path)} - it is the text sent to the model. "
+            f"Copy docs/prompt.md to PROMPT.md and edit the placeholders there.")
     text = open(prompt_path, encoding="utf-8").read()
-    body = text.split("===BEGIN===")[1].split("===END===")[0]
-    body = body.replace("{{AI_NAME}}", args.ai).replace("{{ROUND}}", str(args.round))
+    # Line-anchored, exactly one each. A bare .split("===BEGIN===")[1] breaks as
+    # soon as the prose above the payload mentions the marker (it does), which
+    # silently yields a truncated prompt.
+    import re as _re
+    b = list(_re.finditer(r"(?m)^===BEGIN===[ \t]*$", text))
+    e = list(_re.finditer(r"(?m)^===END===[ \t]*$", text))
+    if len(b) != 1 or len(e) != 1:
+        raise SystemExit(
+            f"PROMPT.md must contain exactly one ===BEGIN=== and one ===END=== "
+            f"line (found {len(b)} and {len(e)}). Markers must be alone on "
+            f"their line.")
+    body = text[b[0].end():e[0].start()]
+    body = (body.replace("{{AI_NAME}}", args.ai)
+                .replace("{{ROUND}}", str(args.round))
+                .replace("{{WORKSPACE}}", d))
+
+    # The authored prompt is ASCII-only on purpose (see docs/prompt.md). A
+    # non-ASCII workspace path is the user's local choice and works fine, but it
+    # is worth saying out loud: models handle a CJK path in the prompt without
+    # trouble, and it is still the path they must cd into.
+    if not body.isascii():
+        nonascii = sorted({ch for ch in body if ord(ch) > 127})
+        print(f"note: the rendered prompt contains non-ASCII characters "
+              f"({''.join(nonascii)}) because the workspace path does.")
+        print(f"      This is fine - it is a real path - but if you want the "
+              f"prompt to stay pure ASCII, put the workspace under an ASCII path.")
+        print()
 
     bundle = [body.strip(), "", "=" * 70,
               "For reference, these are the files already in your workspace.",
@@ -172,7 +233,7 @@ def main():
     for name, fn, help_ in (
         ("new", cmd_new, "create a round workspace and print the paste bundle"),
         ("check", cmd_check, "contract + budget + causality only"),
-        ("smoke", cmd_smoke, "short smoke run, 10% of the epoch"),
+        ("smoke", cmd_smoke, "short smoke run, 10%% of the epoch"),
         ("full", cmd_full, "full one-epoch run, prints dev PPL"),
         ("submit", cmd_submit, "copy this round's body.py into submissions/"),
     ):

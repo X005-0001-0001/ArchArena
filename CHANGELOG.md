@@ -4,6 +4,58 @@ All notable changes to ArchArena are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] — 2026-11-29
+
+The prompt was missing. The repository shipped the referee but not the task
+statement, so a third party could score a body but had no way to run the
+benchmark: nothing said what to send a model. This release adds it, and fixes
+what writing it down exposed.
+
+### Added
+
+- **`PROMPT.md`** — the exact text pasted to a model, one paste per round.
+  Placeholders `{{AI_NAME}}`, `{{ROUND}}`, `{{WORKSPACE}}`. The payload is
+  ASCII-only and contains no time or pacing vocabulary.
+- **`docs/prompt.md`** — the same text annotated: why the prompt states the
+  architectural-diversity preference, why it says "you are on your own" in the
+  first paragraph, why the four rejections are stated up front, and why it tells
+  the model to keep a valid body at all times.
+- **`arena/run.py new` now renders the prompt** into `_PASTE_ME.txt`, filling all
+  three placeholders, alongside the workspace `README.md`, starter `body.py` and
+  `arena/refbody.py`.
+- README (both languages) documents the operator loop: `new` → paste → `submit` →
+  `score` → `render`.
+
+### Fixed
+
+- **`run.py --help` crashed** with `TypeError: %o format: an integer is
+  required, not dict`. The subcommand help string `"10% of the epoch"` was being
+  read as an argparse format specification. Escaped to `10%%`.
+- **Prompt extraction was silently truncating.** `run.py` split on
+  `"===BEGIN==="`; the prose above the payload mentions the marker, so the split
+  matched the header and the bundle began mid-sentence. Now line-anchored with an
+  assertion that exactly one marker of each kind exists.
+- **`run.py new` gave a traceback when `setup_data.py` had not been run.** It now
+  names the missing files and the command that produces them. An interrupted run
+  that left a partial workspace is detected instead of silently reused.
+- **`{{WORKSPACE}}` was never substituted**, so every pasted prompt would have
+  told the model to `cd` to the literal string `{{WORKSPACE}}`.
+
+### Corrected
+
+- **The dev-vs-val caveat had its sign backwards** in the prompt handed to models.
+  It said the reference's dev PPL is *better* than its hidden-val PPL and that
+  final quality would land a point or two *below* dev. The measured baseline is
+  the opposite: dev PPL 15.0213 vs val 14.9572, i.e. dev is **0.43% worse**, so
+  dev is a slight *underestimate* of hidden quality. Two errors in one sentence —
+  wrong direction and a "point or two" magnitude when the real gap is 0.4%.
+
+  Impact: none on any score. The sentence is advice, not a formula; scoring reads
+  `baseline.json`, never the prompt. It is corrected because a published
+  benchmark cannot tell its participants something false about its own baseline.
+
+---
+
 ## [1.0.0] — 2026-11-28
 
 First public release.

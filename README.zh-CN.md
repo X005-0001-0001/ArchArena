@@ -252,6 +252,40 @@ python arena/trial.py                # 完整一个 epoch（约 2.5 分钟）
 `trial.py` 跑的是**和打分完全相同的代码路径**：同样的 shell、同样的配方、
 同样的评估。它报告你的 dev PPL 和一个估计分数。真实分数用你没有的隐藏验证集。
 
+### 真正跑一次评测
+
+上面 1–4 步是**你自己**动手写 body 的流程。要把**一个模型**放上榜单，你需要
+任务书——那段把一个 coding agent 变成参赛者的文字。
+
+**[`PROMPT.md`](PROMPT.md)** 就是那段文字。`docs/prompt.md` 是带注释的副本，
+解释了每一部分为什么这么写。`===BEGIN===` 与 `===END===` 之间的正文是纯 ASCII，
+并且**不含任何时间或节奏词汇**——这是承重的，不是文风问题（见
+[设计笔记 §9](docs/design-notes.md#9-why-there-is-no-time-limit)）。
+
+一次粘贴 = 一轮。五个全新对话 = 一个模型的成绩。
+
+```bash
+# 建一轮工作区，并把提示词渲染进 _PASTE_ME.txt
+python arena/run.py new --ai <模型名> --round 1
+
+# 把 _PASTE_ME.txt 作为唯一一条消息粘给模型，然后走开
+# 它说 DONE 之后，收它的 body.py：
+python arena/run.py submit --ai <模型名> --round 1
+
+# 打分（需要先解封 holdout）
+python arena/leaderboard.py score --ai <模型名>
+
+# 在全新对话里重复第 2..5 轮，然后渲染榜单
+python arena/leaderboard.py render
+```
+
+`run.py new` 会填好 `{{AI_NAME}}`、`{{ROUND}}`、`{{WORKSPACE}}`，并把提示词
+和工作区 `README.md`、起始 `body.py`、`arena/refbody.py` 打成一个包，
+模型不用被额外指示就能自己读进去。
+
+**模型永远不给自己打分。** 它自报的 dev PPL 会与裁判自己测的数字对比，
+写进审计报告——差距大说明它在自欺，值得看见，但不改变分数。
+
 ### 给提交打分
 
 ```bash
@@ -275,17 +309,19 @@ arena/
   runner.py         沙箱子进程打分
   score.py          单轮聚合
   leaderboard.py    榜单
+  run.py            运维助手：new / check / smoke / full / submit / status
   baseline.py       测参考基线
   setup_data.py     TinyStories -> train/dev/val/audit，含跨集去重
   make_workspace.py 生成 agent 工作区
   audit.py          事后 dev-vs-val 诚实性报告
   shadow.py         端到端自检：10 个对抗 body + 基线复现
+PROMPT.md           粘给模型的任务书——一次粘贴 = 一轮
 data/
   lock.json         所有冻结常量 + 每个切分的 sha256
   baseline.json     实测参考基线（5 种子）
   tokenizer.json    固定 BPE 词表
 holdout/            val.npy / audit.npy——绝不出现在 agent 工作区
-docs/               设计笔记
+docs/               设计笔记、带注释的提示词
 examples/           示例 body
 ```
 

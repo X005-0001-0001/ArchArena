@@ -17,8 +17,8 @@ abstract: >-
   hidden set is a different sample of text, overfitting the public dev set does
   not transfer. The benchmark reports a reproducible number without relying on
   subjective judgment.
-version: 1.0.0
-date-released: 2026-11-28
+version: 1.0.1
+date-released: 2026-11-29
 license: "MIT"
 repository-code: "https://github.com/X005-0001-0001/ArchArena"
 url: "https://github.com/X005-0001-0001/ArchArena"

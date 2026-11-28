@@ -297,6 +297,43 @@ python arena/trial.py                # full one-epoch run (~2.5 min)
 recipe, same eval. It reports your dev PPL and an estimated score. The real
 score uses a hidden validation set you do not have.
 
+### Running a real evaluation
+
+Steps 1–4 above are how *you* work on a body yourself. To put a **model** on the
+board, you need the task prompt — the text that turns a coding agent into a
+competitor.
+
+**[`PROMPT.md`](PROMPT.md)** is that text. `docs/prompt.md` is the documented
+copy with the reasoning behind each part. The payload between `===BEGIN===` and
+`===END===` is ASCII-only and contains **no time or pacing vocabulary** — that is
+load-bearing, not stylistic (see
+[design notes §9](docs/design-notes.md#9-why-there-is-no-time-limit)).
+
+One paste = one round. Five fresh conversations = one model's score.
+
+```bash
+# create a round workspace and render the prompt into _PASTE_ME.txt
+python arena/run.py new --ai <model-name> --round 1
+
+# paste _PASTE_ME.txt into the model as its ONLY message, then walk away
+# when it says DONE, collect its body.py:
+python arena/run.py submit --ai <model-name> --round 1
+
+# score it (needs the holdout unsealed)
+python arena/leaderboard.py score --ai <model-name>
+
+# repeat rounds 2..5 in fresh conversations, then render the board
+python arena/leaderboard.py render
+```
+
+`run.py new` fills in `{{AI_NAME}}`, `{{ROUND}}` and `{{WORKSPACE}}`, and bundles
+the prompt with the workspace `README.md`, the starter `body.py` and
+`arena/refbody.py` so the model can read its way in without being told to.
+
+**The model never scores itself.** Its self-reported dev PPL is compared against
+the referee's own measurement and shown in the audit report — a large gap means
+the model was fooling itself, which is worth seeing but does not change the score.
+
 ### Scoring a submission
 
 ```bash
@@ -321,17 +358,19 @@ arena/
   runner.py         sandboxed child-process scoring
   score.py          per-round aggregation
   leaderboard.py    the board
+  run.py            operator helper: new / check / smoke / full / submit / status
   baseline.py       measures the reference baseline
   setup_data.py     TinyStories -> train/dev/val/audit, with cross-split de-duplication
   make_workspace.py builds an agent workspace
   audit.py          post-hoc dev-vs-val honesty report
   shadow.py         end-to-end self-test: 10 adversarial bodies + baseline reproduction
+PROMPT.md           the task prompt you paste to a model — one paste = one round
 data/
   lock.json         every frozen constant + sha256 of every split
   baseline.json     the measured reference baseline (5 seeds)
   tokenizer.json    the fixed BPE vocabulary
 holdout/            val.npy / audit.npy — NEVER inside an agent workspace
-docs/               design notes
+docs/               design notes, the annotated prompt
 examples/           example bodies
 ```
 
