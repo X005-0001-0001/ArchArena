@@ -1,0 +1,35 @@
+﻿Enforce round isolation, and stop tuning on a scoring seed (v1.1.0)
+
+Five rounds are averaged to cancel seed noise, which assumes they are
+independent samples. In v1.0 that was a documented claim, not a property of
+the system. It did not hold.
+
+Rounds of one model are sibling directories, so from round2 the previous
+round's workspace is one ../round1/ away. run.py new reused an existing
+directory and only checked that a few files were present, never whether it
+still held the previous round's candidates, logs and NOTES.md. In a real run
+round 2 inherited round 1's finished architecture and reported dev PPL 12.32 /
+composite 118.87 against a reference of 15.12 - a gain produced by inheritance,
+not design.
+
+Three-part fix, ordered because each alone is insufficient:
+
+- run.py seal moves everything outside the canonical workspace tree into
+  runs_sealed/<ai>/round<N>/. Files kept as audit evidence, relative path
+  broken. submit seals automatically; --keep opts out.
+- run.py new refuses to reuse a workspace that still has residue, and names
+  the paths plus the seal command.
+- leaderboard.py score warns when two rounds submit byte-identical bodies, so
+  a copied round cannot pass as an independent sample.
+
+Fourth, weakest: the prompt now tells the model to stay inside its workspace
+and ignore material that looks like it came from another round. Advice, not
+enforcement, and deliberately listed last.
+
+Separately, trial.py --seed default 0 -> 12345. 0 is the first seed the
+referee uses to score a round, so iterating on it tuned the design against the
+exact initialisation it would be graded on. 12345 is outside lock.json SEEDS,
+so a dev number obtained with it is an honest estimate.
+
+docs/design-notes.md gains section 6a on why independence has to be a property
+of the layout rather than of the instructions.

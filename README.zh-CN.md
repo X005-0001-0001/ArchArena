@@ -283,6 +283,21 @@ python arena/leaderboard.py render
 和工作区 `README.md`、起始 `body.py`、`arena/refbody.py` 打成一个包，
 模型不用被额外指示就能自己读进去。
 
+**轮次之间必须独立，而这必须由目录结构保证。** 同一个模型的各轮是兄弟目录，
+所以在 `round2` 里，上一轮的文件就在 `../round1/`——一个相对路径就能读到。
+因此 `run.py submit` 默认会封存已结束的一轮：把规范工作区之外的东西
+（候选 body、实验日志、`NOTES.md`、`__pycache__`）移到
+`runs_sealed/<模型>/round<N>/`。证据留着，相对路径断了。`run.py new` 会拒绝
+复用仍有残留的工作区，`leaderboard.py score` 在两轮提交了逐字节相同的 body
+时会告警。如果你是手动跑、不走 `submit`，那就手动封存：
+
+```bash
+python arena/run.py seal --ai <模型名> --round 1
+```
+
+原因见[设计笔记 §6a](docs/design-notes.md#6a-independence-is-a-precondition-and-v10-did-not-enforce-it)——
+这是正确性要求，不是打扫卫生。
+
 **模型永远不给自己打分。** 它自报的 dev PPL 会与裁判自己测的数字对比，
 写进审计报告——差距大说明它在自欺，值得看见，但不改变分数。
 
@@ -309,7 +324,7 @@ arena/
   runner.py         沙箱子进程打分
   score.py          单轮聚合
   leaderboard.py    榜单
-  run.py            运维助手：new / check / smoke / full / submit / status
+  run.py            运维助手：new / check / smoke / full / submit / seal / status
   baseline.py       测参考基线
   setup_data.py     TinyStories -> train/dev/val/audit，含跨集去重
   make_workspace.py 生成 agent 工作区

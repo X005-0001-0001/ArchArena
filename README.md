@@ -330,6 +330,23 @@ python arena/leaderboard.py render
 the prompt with the workspace `README.md`, the starter `body.py` and
 `arena/refbody.py` so the model can read its way in without being told to.
 
+**Rounds must be independent, and that has to be enforced by the layout.**
+Rounds of one model are sibling directories, so from inside `round2` the
+previous round's files are one `../round1/` away. `run.py submit` therefore seals
+the finished round by default: everything outside the canonical workspace tree
+(candidate bodies, experiment logs, `NOTES.md`, `__pycache__`) is moved to
+`runs_sealed/<model>/round<N>/`. The evidence is kept; the relative path is
+broken. `run.py new` refuses to reuse a workspace that still has residue, and
+`leaderboard.py score` warns if two rounds submitted byte-identical bodies. If
+you are running rounds yourself and skipping `submit`, seal manually:
+
+```bash
+python arena/run.py seal --ai <model-name> --round 1
+```
+
+See [design notes §6a](docs/design-notes.md#6a-independence-is-a-precondition-and-v10-did-not-enforce-it)
+for why this is a correctness requirement rather than housekeeping.
+
 **The model never scores itself.** Its self-reported dev PPL is compared against
 the referee's own measurement and shown in the audit report — a large gap means
 the model was fooling itself, which is worth seeing but does not change the score.
@@ -358,7 +375,7 @@ arena/
   runner.py         sandboxed child-process scoring
   score.py          per-round aggregation
   leaderboard.py    the board
-  run.py            operator helper: new / check / smoke / full / submit / status
+  run.py            operator helper: new / check / smoke / full / submit / seal / status
   baseline.py       measures the reference baseline
   setup_data.py     TinyStories -> train/dev/val/audit, with cross-split de-duplication
   make_workspace.py builds an agent workspace

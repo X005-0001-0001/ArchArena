@@ -4,6 +4,49 @@ All notable changes to ArchArena are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] — 2026-11-29
+
+Round isolation. The five-round design was documented as "five fresh sessions,
+independent by design", but nothing enforced it. In a real run, one model
+inherited the previous round's finished body and continued from it: round 2
+started at the architecture round 1 had spent three hours finding, then reported
+a score built on it. The five-round mean was silently not a mean of five
+independent attempts.
+
+The cause was layout plus a helper that reused directories. Rounds of one model
+live in sibling directories (`runs/<ai>/round1` … `round5`), so `../round1/` is
+one relative path away, and `run.py new` reused an existing workspace without
+asking whether it was still clean. Nothing checked for either.
+
+### Added
+
+- `run.py seal --ai --round`: move a finished round's non-canonical files
+  (candidate bodies, experiment logs, `NOTES.md`, `__pycache__`) out of the runs
+  tree into `runs_sealed/<ai>/round<N>/`. The evidence is kept; the path is
+  broken. `submit` now seals automatically (`--keep` opts out).
+- `residue()` in `run.py`: the canonical workspace tree is now an explicit
+  constant, and anything outside it is reported.
+- `leaderboard.py score` warns when two rounds submit byte-identical bodies, so
+  a copied round can no longer pass as an independent sample.
+- A prompt rule telling the model not to read neighbouring directories, and to
+  ignore material that appears to come from another round.
+
+### Changed
+
+- `run.py new` now refuses a workspace that still contains residue from an
+  earlier run, instead of printing "Reusing it" and continuing. The message
+  names the offending paths and the `seal` command that fixes them.
+- `trial.py --seed` default changed from `0` to `12345`. `0` is the first seed
+  the referee uses to score a round, so iterating on it tuned the design against
+  the exact initialisation it would be graded on. `12345` is outside
+  `lock.json`'s `SEEDS`, so a dev number obtained with it is an honest estimate
+  rather than a fitted one.
+
+### Fixed
+
+- A workspace left over from an interrupted round could be silently reused with
+  a `body.py` that was not the starter body.
+
 ## [1.0.1] — 2026-11-29
 
 The prompt was missing. The repository shipped the referee but not the task

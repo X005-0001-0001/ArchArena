@@ -1,4 +1,4 @@
-cff-version: 1.2.0
+﻿cff-version: 1.2.0
 message: "If you use this software or its benchmark results, please cite it as below."
 authors:
   - family-names: "Zeng"
@@ -17,7 +17,7 @@ abstract: >-
   hidden set is a different sample of text, overfitting the public dev set does
   not transfer. The benchmark reports a reproducible number without relying on
   subjective judgment.
-version: 1.0.1
+version: 1.1.0
 date-released: 2026-11-29
 license: "MIT"
 repository-code: "https://github.com/X005-0001-0001/ArchArena"

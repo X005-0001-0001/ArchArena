@@ -107,6 +107,58 @@ be dropped, a submission could submit a body that works 60% of the time and
 report only the successes. Charging the worst value makes reliability part of
 the score without adding an axis.
 
+### 6a. Independence is a precondition, and v1.0 did not enforce it
+
+Averaging by √5 assumes the five rounds are independent samples. In v1.0 that
+was a documented claim, not a property of the system, and it did not hold.
+
+Rounds of one model are laid out as siblings:
+
+```
+runs/<ai>/round1/   round2/   round3/   round4/   round5/
+```
+
+so from inside `round2`, the previous round's workspace is `../round1/` — one
+relative path away, and readable. Worse, `run.py new` reused an existing
+directory and only checked that a few required files were present; it never
+checked whether the directory still held the previous round's candidate bodies,
+experiment logs and `NOTES.md`. A model that finished round 1, left its files in
+place, and then started round 2 could read its own earlier conclusions, and in
+one real run did exactly that: round 2 began from the architecture round 1 had
+finished with, and its reported score was built on it.
+
+The measured effect is not subtle. Round 2's `dev` PPL came out at 12.32 with a
+composite of 118.87, against a reference of 15.12 — a gain far beyond the
+±0.27 single-round noise, produced by inheritance rather than design.
+
+The fix has three parts, and the ordering matters because each alone is
+insufficient:
+
+1. **Break the path.** `run.py seal` moves everything outside the canonical
+   workspace tree into `runs_sealed/<ai>/round<N>/`. The files are kept (they
+   are audit evidence) but they are no longer reachable by a relative path from
+   a sibling round. `submit` seals automatically, because submitting is what
+   ends a round.
+2. **Refuse the dirty case.** `run.py new` now computes the residue of an
+   existing workspace and refuses to reuse it if anything is left over, naming
+   the paths and the `seal` command. A layout that relies on the operator
+   remembering to clean up is not a guarantee.
+3. **Make a copy visible.** `leaderboard.py score` compares submitted bodies by
+   hash and warns when two rounds are byte-identical. This does not reject — a
+   copy is a legal submission — but it stops a duplicated round from being
+   silently averaged in as if it were an independent sample.
+
+There is a fourth, weaker measure: the prompt now tells the model to stay inside
+its workspace and to ignore material that looks like it came from another round.
+That is advice, not enforcement; it is listed last because it should never be
+the thing being relied on.
+
+**The general lesson.** "Independent by design" is a claim about the filesystem
+until something enforces it. Sibling directories are a shared namespace, and any
+helper that reuses a directory is a potential channel between samples. If a
+metric depends on samples being independent, the isolation has to be a property
+of the layout, not of the instructions.
+
 ---
 
 ## 7. The anti-cheat gates, and what they do not cover

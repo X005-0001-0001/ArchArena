@@ -56,6 +56,7 @@ You are **{{AI_NAME}}**, competing in an autonomous AI-architecture benchmark. T
 - **You are on your own.** There is no operator in this conversation: nobody will run commands for you, answer questions, confirm plans, or paste anything back. Do not stop to ask for permission or confirmation - decide, run, and continue.
 - **Your workspace is `{{WORKSPACE}}`.** Everything you need is there: the frozen training/eval code, the data, and `body.py` - the single file you are scored on. If you are not already in that directory, `cd` there first.
 - **One session = one round.** Five rounds are five fresh sessions, independent by design. You will not be told about the others.
+- **Stay inside your workspace.** Do not read, list, or copy anything from a neighbouring directory - other rounds of this benchmark sit next to yours, and looking at one would invalidate the comparison. Everything you are allowed to use is already under `{{WORKSPACE}}`. If you find material that appears to come from another round, ignore it and do not use it.
 - Whatever you leave in `body.py` when you stop is what gets scored. Nobody will edit it for you.
 
 ## The task
@@ -84,8 +85,8 @@ The starter `body.py` is already the reference baseline: it runs, it is legal, a
 
 **Architectural variety is the point of this leaderboard.** This is not a
 hyperparameter-tuning contest, and it is explicitly not a competition to find the
-best micro-optimisation of the reference Transformer. Every model is being asked
-the same question; the answers worth having are the ones that come from a
+best micro-optimisation of the reference Transformer. Twenty-one models are being
+asked the same question; the answers worth having are the ones that come from a
 genuinely different family of sequence architecture.
 
 You are therefore actively invited to build things like:

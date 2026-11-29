@@ -35,7 +35,13 @@ def _score_helpers():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--body", default="body.py")
-    ap.add_argument("--seed", type=int, default=0)
+    # Deliberately NOT one of lock.json's SEEDS. Those are the seeds the referee
+    # uses to score rounds 1..5, so iterating on a seed the referee will later
+    # use would tune the design against the exact initialisation it is graded on.
+    # 12345 is outside the scoring set, so a dev number obtained here is an
+    # honest estimate rather than a fitted one. Pass --seed explicitly to
+    # reproduce a specific run.
+    ap.add_argument("--seed", type=int, default=12345)
     ap.add_argument("--frac", type=float, default=0.0,
                     help="fraction of the epoch to train, e.g. 0.1 for a short smoke run")
     ap.add_argument("--no-train", action="store_true",

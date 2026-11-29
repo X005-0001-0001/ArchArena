@@ -33,9 +33,47 @@ import paths as P
 
 RUNS = os.path.join(ROOT, "runs")
 SUBMISSIONS = os.path.join(ROOT, "submissions")
+SEALED = os.path.join(ROOT, "runs_sealed")
 TRIAL = os.path.join("arena", "trial.py")
 
 assert "torch" not in sys.modules, "operator.py must stay torch-free"
+
+# A canonical workspace is exactly this and nothing else. Anything beyond it is
+# residue from the round that just finished: candidate bodies, experiment logs,
+# NOTES.md, __pycache__. Residue is the leak vector -- round N+1 lives in a
+# SIBLING directory, so `../roundN/body_candidate.py` is one relative path away
+# and a model that explores its parent directory finds the previous round's
+# finished work. See docs/design-notes.md, "round isolation".
+CANONICAL_FILES = {
+    "body.py", "README.md", "baseline.json",
+    "arena/common.py", "arena/trial.py", "arena/refbody.py", "arena/formula.py",
+    "data/train.npy", "data/dev.npy", "data/tokenizer.json", "data/lock.json",
+}
+CANONICAL_DIRS = {"arena", "data"}
+
+
+def residue(d):
+    """Relative paths in workspace d that are not part of the canonical tree.
+
+    Only the shallowest offender in each subtree is reported (a stray directory
+    is listed once, not once per file inside it), because sealing moves whole
+    directories.
+    """
+    if not os.path.isdir(d):
+        return []
+    out = []
+    for dirpath, dirnames, filenames in os.walk(d):
+        rel = os.path.relpath(dirpath, d).replace("\\", "/")
+        for dn in list(dirnames):
+            r = dn if rel == "." else f"{rel}/{dn}"
+            if r not in CANONICAL_DIRS:
+                out.append(r + "/")
+                dirnames.remove(dn)      # do not descend into it
+        for fn in filenames:
+            r = fn if rel == "." else f"{rel}/{fn}"
+            if r not in CANONICAL_FILES:
+                out.append(r)
+    return sorted(out)
 
 
 def ws(ai, rnd):
@@ -44,6 +82,42 @@ def ws(ai, rnd):
 
 def rel(p):
     return os.path.relpath(p, ROOT)
+
+
+def sealed_dir(ai, rnd):
+    return os.path.join(SEALED, ai, f"round{rnd}")
+
+
+def seal_round(ai, rnd, quiet=False):
+    """Move everything non-canonical out of a finished round's workspace.
+
+    The files are MOVED, not deleted, into runs_sealed/<ai>/round<N>/, so the
+    operator keeps the evidence but the next round cannot reach it with a
+    relative path. Returns the list of moved relative paths.
+    """
+    d = ws(ai, rnd)
+    items = residue(d)
+    if not items:
+        if not quiet:
+            print(f"{rel(d)} is already canonical - nothing to seal.")
+        return []
+    dst_root = sealed_dir(ai, rnd)
+    os.makedirs(dst_root, exist_ok=True)
+    moved = []
+    for item in items:
+        src = os.path.join(d, item.rstrip("/"))
+        if not os.path.exists(src):
+            continue
+        dst = os.path.join(dst_root, item.rstrip("/"))
+        os.makedirs(os.path.dirname(dst) or dst_root, exist_ok=True)
+        shutil.move(src, dst)
+        moved.append(item)
+    if not quiet:
+        print(f"Sealed {len(moved)} item(s) from {rel(d)}")
+        print(f"  -> {rel(dst_root)}")
+        print("  The next round can no longer reach them by a relative path.")
+    return moved
+
 
 
 # ------------------------------------------------------------------ commands
@@ -63,8 +137,23 @@ def cmd_new(args):
                 f"It is probably left over from an interrupted run. Delete it "
                 f"and retry:\n"
                 f"  rm -rf {d}\n")
+        # Residue is a leak: a previous round's candidates, logs and notes are
+        # one `..` away from this round. Refuse rather than silently reuse.
+        leftovers = residue(d)
+        if leftovers:
+            raise SystemExit(
+                f"{rel(d)} exists and is not a fresh workspace - it still "
+                f"contains {len(leftovers)} item(s) from a previous run:\n"
+                + "".join(f"  {x}\n" for x in leftovers[:10])
+                + (f"  ... and {len(leftovers) - 10} more\n"
+                   if len(leftovers) > 10 else "")
+                + f"\nThat is a leak: the round that starts here could read the "
+                f"previous round's finished work.\n"
+                f"Seal it first (moves the files out of the runs tree):\n"
+                f"  python arena/run.py seal --ai {args.ai} --round {args.round}\n"
+                f"then re-run this command.\n")
         print(f"Workspace already exists: {rel(d)}")
-        print("Reusing it. (Nothing was overwritten.)\n")
+        print("Reusing it. (It is canonical and residue-free.)\n")
     else:
         # Fail with an instruction rather than a traceback: the most common
         # first-run mistake is skipping setup_data.py, and the subprocess error
@@ -189,6 +278,18 @@ def cmd_full(args):
     return _run_trial(args, [])
 
 
+def cmd_seal(args):
+    """Move a finished round's residue out of the runs tree."""
+    d = ws(args.ai, args.round)
+    if not os.path.isdir(d):
+        raise SystemExit(f"No workspace at {rel(d)}.")
+    moved = seal_round(args.ai, args.round)
+    if moved:
+        print(f"\n{rel(d)} is now canonical. The next round cannot read "
+              f"anything from it.")
+    return 0
+
+
 def cmd_submit(args):
     d = ws(args.ai, args.round)
     src = os.path.join(d, "body.py")
@@ -204,6 +305,17 @@ def cmd_submit(args):
     print(f"  ({os.path.getsize(dst)} bytes, sha-free copy of "
           f"{rel(src)})")
     print(f"\nRound {args.round} of {args.ai} is now submitted.")
+
+    # Submitting ends the round, so seal it now: leaving candidates and notes in
+    # place would hand them to the next round through a relative path.
+    if not args.keep:
+        moved = seal_round(args.ai, args.round, quiet=True)
+        if moved:
+            print(f"\nSealed {len(moved)} item(s) out of {rel(d)} -> "
+                  f"{rel(sealed_dir(args.ai, args.round))}")
+            print("(They are kept for the audit, but the next round cannot "
+                  "reach them.)")
+
     n = sum(1 for r in range(1, 6)
             if os.path.isfile(os.path.join(SUBMISSIONS, args.ai,
                                            f"round{r}", "body.py")))
@@ -236,12 +348,16 @@ def main():
         ("smoke", cmd_smoke, "short smoke run, 10%% of the epoch"),
         ("full", cmd_full, "full one-epoch run, prints dev PPL"),
         ("submit", cmd_submit, "copy this round's body.py into submissions/"),
+        ("seal", cmd_seal, "move this round's leftovers out of the runs tree"),
     ):
         p = sub.add_parser(name, help=help_)
         p.add_argument("--ai", required=True, help="AI name, e.g. claude")
         p.add_argument("--round", type=int, required=True, help="1..5")
         if name == "smoke":
             p.add_argument("--frac", type=float, default=0.1)
+        if name == "submit":
+            p.add_argument("--keep", action="store_true",
+                           help="do not seal the workspace after submitting")
         p.set_defaults(func=fn)
 
     p_status = sub.add_parser("status", help="which rounds are submitted")

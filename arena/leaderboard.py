@@ -61,6 +61,29 @@ def find_body(ai, rnd):
     return hits[0]
 
 
+def duplicate_rounds(ai, rounds):
+    """Pairs of round numbers whose submitted bodies are byte-identical.
+
+    A copy is not a design. Two identical rounds mean the five-round mean is
+    really a four-round mean with one vote counted twice, so this is reported
+    rather than silently averaged in.
+    """
+    import hashlib
+    seen = {}
+    for rnd in range(1, rounds + 1):
+        body = find_body(ai, rnd)
+        if body is None:
+            continue
+        h = hashlib.sha256(open(body, "rb").read()).hexdigest()
+        seen.setdefault(h, []).append(rnd)
+    pairs = []
+    for rnds in seen.values():
+        for i in range(len(rnds)):
+            for j in range(i + 1, len(rnds)):
+                pairs.append((rnds[i], rnds[j]))
+    return sorted(pairs)
+
+
 def load_board():
     if os.path.exists(LEADERBOARD_JSON):
         with open(LEADERBOARD_JSON, encoding="utf-8") as f:
@@ -107,6 +130,19 @@ def cmd_score(args):
 
     board = load_board()
     board["baseline_val_ppl"] = base_ppl
+
+    # Independence check. Five rounds are only a meaningful average if they are
+    # five independent attempts; if two rounds submit byte-identical bodies, one
+    # of them was copied rather than designed, and the mean is no longer the mean
+    # of five samples. This does not reject -- the score is still the score -- but
+    # it records the fact so the report can show it.
+    dup = duplicate_rounds(args.ai, args.rounds)
+    if dup:
+        print("WARNING: rounds submitted identical bodies:")
+        for a, b in dup:
+            print(f"  round {a} and round {b} are byte-identical")
+        print("  The five-round mean is only meaningful for independent attempts.")
+        print()
 
     results = []
     for rnd in range(1, args.rounds + 1):
