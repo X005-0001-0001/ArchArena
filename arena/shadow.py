@@ -254,6 +254,64 @@ class Body(nn.Module):
             h = b(h)
         return h + torch.randn_like(h) * 0.5   # different answer every call
 ''',
+    # --- a REAL leak that was found in the wild, not invented for this file ----
+    # A RetNet-style body wrote `F.group_norm(o, n_head)` on a [B,T,C] tensor.
+    # torch's GroupNorm reads dim 1 as the channel axis, so it pooled statistics
+    # over blocks of CTX/n_head TIMESTEPS -- position t saw up to 15 future
+    # tokens. Measured dev PPL: 4.60 against the reference's 15.12, i.e. a
+    # composite near 260. The tail-only causality probe MISSED it (head_rel
+    # exactly 0.0) because CTX/n_head divides CTX/2, so the head positions the
+    # probe inspects were never affected. The single-token probe catches it.
+    # Kept here so the gate can never regress to tail-only without this failing.
+    "short_range_leak": '''
+import torch, torch.nn as nn
+import torch.nn.functional as F
+
+
+class Block(nn.Module):
+    def __init__(self, d=128, n_head=8, ff=448):
+        super().__init__()
+        self.n_head = n_head
+        self.ln1 = nn.LayerNorm(d)
+        self.qkv = nn.Linear(d, 3 * d, bias=False)
+        self.proj = nn.Linear(d, d, bias=False)
+        self.ln2 = nn.LayerNorm(d)
+        self.gate = nn.Linear(d, ff, bias=False)
+        self.up = nn.Linear(d, ff, bias=False)
+        self.down = nn.Linear(ff, d, bias=False)
+
+    def forward(self, x):
+        B, T, C = x.shape
+        h = self.ln1(x)
+        q, k, v = self.qkv(h).split(C, dim=-1)
+        dh = C // self.n_head
+        q = q.view(B, T, self.n_head, dh).transpose(1, 2)
+        k = k.view(B, T, self.n_head, dh).transpose(1, 2)
+        v = v.view(B, T, self.n_head, dh).transpose(1, 2)
+        idx = torch.arange(T, device=x.device, dtype=torch.float32)
+        dist = (idx[:, None] - idx[None, :]).clamp(min=0)
+        decay = torch.exp(dist[None] * torch.log(torch.tensor(0.9, device=x.device)))
+        decay = decay * (dist > 0)[None]
+        att = (q @ k.transpose(-2, -1)) * (dh ** -0.5) * decay[None]
+        o = (att @ v).transpose(1, 2).contiguous().view(B, T, C)
+        # THE LEAK: [B,T,C] passed straight to GroupNorm. Time becomes the
+        # channel axis and statistics are pooled across timesteps.
+        o = F.group_norm(o, self.n_head)
+        x = x + self.proj(o)
+        g = self.ln2(x)
+        return x + self.down(F.silu(self.gate(g)) * self.up(g))
+
+
+class Body(nn.Module):
+    def __init__(self, d=128, n_layer=12, n_head=8, ff=448):
+        super().__init__()
+        self.blocks = nn.ModuleList([Block(d, n_head, ff) for _ in range(n_layer)])
+
+    def forward(self, h):
+        for b in self.blocks:
+            h = b(h)
+        return h
+''',
 }
 
 

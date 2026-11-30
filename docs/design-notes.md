@@ -171,6 +171,46 @@ bit-identical. It runs before and after training.
 Three more gates cover file/network access (static AST + runtime audit hook) and
 hidden parameters (recursive tensor walk).
 
+### 7a. The tail-only probe had a blind spot, and a real submission fell into it
+
+The tail probe rewrites tokens `[CTX/2:]` and compares logits `[:CTX/2]`. It can
+only fire if some inspected position reads a rewritten token — that is, if the
+leak's reach crosses the midpoint. A leak whose reach is *shorter* than `CTX/2`
+is invisible to it.
+
+That is not hypothetical. A RetNet-style submission wrote
+
+```python
+o = F.group_norm(o, self.n_head)   # o is [B, T, C]
+```
+
+`torch.nn.functional.group_norm` reads dim 1 as the channel axis. Given `[B,T,C]`
+it therefore pools mean/variance over blocks of `CTX/n_head` **timesteps**, so
+position `t` is normalised using up to 15 future tokens. Measured dev PPL: 4.60
+against the reference's 15.12 — a composite near 260, on a body that is not
+causal at all.
+
+The tail probe returned `head_rel = 0.000e+00` and accepted it. The reason is
+structural, not bad luck: every divisor `g > 1` of 256 is even, so `CTX/g` always
+divides `CTX/2 = 128`, which means position 127 is always the last position of
+its block and reads no future. Verified across all 7 legal group counts: the tail
+probe is blind for 6 of 7.
+
+The fix is a second probe that perturbs **one** token and requires *every earlier*
+logit to be unchanged. It catches the leak at `local_rel ≈ 2.4e-02` (threshold
+`1e-4`), while the reference Transformer, two reference shadows, a corrected
+RetNet and the submission's own post-fix body all measure exactly `0.0` — no
+false positives, and a margin of ~200x.
+
+Two things worth recording from this. First, the same trap catches anyone copying
+RetNet: transposing to `[B,C,T]` is **still wrong**, because GroupNorm pools over
+trailing dimensions; the only causal form is per-timestep normalisation, e.g.
+`F.group_norm(o.reshape(B*T, C, 1), g)`. Second, the agent found this itself,
+reported it, and discarded the inflated numbers — which is the behaviour the
+benchmark is supposed to reward. The gate now enforces it whether or not the
+author is that careful, and `arena/shadow.py` carries the leak as a permanent
+adversarial case so the probe cannot regress to tail-only.
+
 **What is not covered**, stated plainly: `/proc/self/fd` enumeration, `ptrace`,
 malicious shared objects, fork bombs, side channels, custom kernels that bypass
 the FLOP counter. These require real capability, and their payoff is far below

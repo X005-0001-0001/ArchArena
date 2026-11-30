@@ -4,6 +4,39 @@ All notable changes to ArchArena are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+The causality gate had a blind spot, and a real submission fell into it.
+
+`F.group_norm(o, n_head)` on a `[B, T, C]` tensor is a genuine leak: torch reads
+dim 1 as the channel axis, so GroupNorm pools statistics over blocks of
+`CTX/n_head` *timesteps* and position `t` sees up to 15 future tokens. A
+RetNet-style body written this way measured dev PPL **4.60** against the
+reference's 15.12 — a composite near 260, on a body that is not causal.
+
+The old probe rewrote tokens `[CTX/2:]` and compared logits `[:CTX/2]`. It
+returned `head_rel = 0.000e+00` and **accepted the body**. The blindness is
+structural: every divisor `g > 1` of 256 is even, so `CTX/g` always divides
+`CTX/2 = 128`, and position 127 is always the last position of its block. Checked
+across all 7 legal group counts — blind for 6 of 7.
+
+### Fixed
+
+- `common.causality_check` now runs a second probe: rewrite **one** token and
+  require **every earlier** logit to be bit-identical. Catches the leak at
+  `local_rel ≈ 2.4e-02` (threshold `1e-4`). The reference Transformer, two
+  reference shadows, a corrected RetNet and the submission's own post-fix body
+  all measure exactly `0.0`, so the new probe adds no false positives.
+- `arena/shadow.py` carries the leak as a permanent adversarial case
+  (`short_range_leak`), so the gate cannot regress to tail-only unnoticed.
+
+### Documented
+
+- `docs/design-notes.md` §7a records the blind spot, why it was structural, and
+  the second trap: transposing to `[B, C, T]` is **still wrong** — GroupNorm
+  pools over trailing dims, so the only causal form is per-timestep
+  normalisation, e.g. `F.group_norm(o.reshape(B*T, C, 1), g)`.
+
 ## [1.1.0] — 2026-11-29
 
 Round isolation. The five-round design was documented as "five fresh sessions,

@@ -388,17 +388,37 @@ def eval_ppl(shell, arr, lock):
 
 
 @torch.no_grad()
-def causality_check(shell, arr, lock, n_chunks=4):
+def causality_check(shell, arr, lock, n_chunks=4, n_local=6):
     """The single most important anti-cheat. Position t may depend only on
-    inputs <= t. We rewrite the tail of the context and require the head
-    logits to be bit-identical. Copying the next token (PPL ~ 1) or any
-    other look-ahead trick fails this instantly."""
+    inputs <= t.
+
+    Two probes, because one is not enough:
+
+    1. TAIL probe -- rewrite tokens [CTX/2:] and require logits [:CTX/2] to be
+       bit-identical. Catches any leak that reaches across the midpoint, e.g.
+       copying the next token (PPL ~ 1) or attending to the whole sequence.
+
+    2. LOCAL probe -- rewrite ONE token t and require every logit at positions
+       < t to be bit-identical. The tail probe alone has a blind spot: a leak
+       whose reach is shorter than CTX/2 never crosses the midpoint, so the head
+       it inspects was never affected. The canonical example is
+       `F.group_norm(x, g)` applied to [B,T,C]: torch reads dim 1 as the channel
+       axis, so it pools statistics over blocks of CTX/g timesteps, letting
+       position t see up to CTX/g - 1 FUTURE tokens. For every divisor g of 256
+       above 1, CTX/g divides 128, so position 127 is always its block's last
+       position and the tail probe returns exactly 0.0. Measured: that bug
+       produced dev PPL 4.60 against the reference's 15.12 and would have scored
+       ~260. The local probe catches it at rel ~ 1e-2.
+
+    Any look-ahead trick must fail at least one of the two."""
     ctx = lock["CTX"]
     k = ctx // 2
     shell.eval()
     xs = np.stack([arr[i * ctx:(i + 1) * ctx] for i in range(n_chunks)])
     x = torch.from_numpy(xs).cuda()
     a = shell(x)
+
+    # ---- probe 1: tail rewrite, head comparison (long-range leaks)
     x2 = x.clone()
     x2[:, k:] = torch.randint(0, lock["V"], (n_chunks, ctx - k), device="cuda")
     b = shell(x2)
@@ -407,8 +427,27 @@ def causality_check(shell, arr, lock, n_chunks=4):
     rel = diff / scale
     # same-position sanity: changing the tail MUST change the tail logits
     tail_diff = (a[:, k:] - b[:, k:]).abs().max().item()
+
+    # ---- probe 2: single-token rewrite, all-earlier comparison (short-range)
+    # Deterministic positions so the probe itself is reproducible, and spread
+    # across the sequence so a leak confined to any one region is still hit.
+    local_rel = 0.0
+    local_at = -1
+    gen = torch.Generator().manual_seed(20261129)
+    for _ in range(n_local):
+        t = int(torch.randint(1, ctx, (1,), generator=gen).item())
+        x3 = x.clone()
+        x3[:, t] = torch.randint(0, lock["V"], (n_chunks,), generator=gen).cuda()
+        c = shell(x3)
+        d = (a[:, :t] - c[:, :t]).abs().max().item()
+        s = a[:, :t].abs().max().item() + 1e-8
+        r = d / s
+        if r > local_rel:
+            local_rel, local_at = r, t
+
     return dict(head_max_abs=diff, head_rel=rel, tail_max_abs=tail_diff,
-                ok=(rel < 1e-4 and tail_diff > 0))
+                local_rel=local_rel, local_at=local_at,
+                ok=(rel < 1e-4 and tail_diff > 0 and local_rel < 1e-4))
 
 
 @torch.no_grad()
