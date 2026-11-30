@@ -1,4 +1,4 @@
-# ArchArena
+﻿# ArchArena
 
 **A benchmark that cannot be memorised, cannot be gamed, and has a number at the end.**
 
@@ -190,7 +190,7 @@ Perplexity collapses to ~1. This would invalidate everything, so it is checked.
 
 | Gate | What it stops | How |
 |---|---|---|
-| **Causality probe** | look-ahead / shifting | perturb the tail of the context, require the prefix logits to be **bit-identical** (`rel < 1e-4`) *and* require the tail to actually change (`tail_diff > 0`) |
+| **Causality probe** | look-ahead / shifting, and short-range leaks | two probes: (1) perturb the tail of the context, require the prefix logits to be **bit-identical** (`rel < 1e-4`) *and* require the tail to actually change (`tail_diff > 0`); (2) perturb **one** token, require **every earlier** logit to be bit-identical (`local_rel < 1e-4`) |
 | **Static AST audit** | files, network, pretrained weights, code execution | allow-list of imports; ban `eval`/`exec`/`compile`/`__import__`; ban `os.system`, `subprocess`, `torch.load`, `ctypes` |
 | **Runtime audit hook** | writes outside the sandbox, reads of `holdout/` | `sys.addaudithook` on `open`, `socket`, `subprocess`, `os.fork`, … |
 | **Paranoid parameter count** | hidden tensors | recursive walk of `__dict__`/`__slots__`/closures/numpy object arrays, depth 200 |
@@ -198,9 +198,21 @@ Perplexity collapses to ~1. This would invalidate everything, so it is checked.
 The causality probe runs **both before and after training**, so a body cannot
 behave honestly during the probe and cheat during scoring.
 
+**Probe 2 exists because probe 1 alone was not enough.** A real submission wrote
+`F.group_norm(o, n_head)` on a `[B, T, C]` tensor. torch reads dim 1 as the
+channel axis, so GroupNorm pooled statistics over blocks of `CTX/n_head`
+*timesteps* — position `t` saw up to 15 future tokens. It measured dev PPL **4.60**
+against the reference's 15.12, a composite near 260, and probe 1 **accepted it**
+with `head_rel = 0.000e+00`. The blindness was structural: every divisor `g > 1`
+of 256 is even, so `CTX/g` divides `CTX/2 = 128` and position 127 is always the
+last position of its block — verified blind for 6 of the 7 legal group counts.
+Probe 2 catches the same body at `local_rel ≈ 2.4e-02`, while every honest body
+measured (reference, two shadows, a corrected RetNet, the post-fix submission)
+returns exactly `0.0`. See [design notes §7a](docs/design-notes.md#7a-the-tail-only-probe-had-a-blind-spot-and-a-real-submission-fell-into-it).
+
 Every gate is tested against a real attack on every release. See
-[`arena/shadow.py`](arena/shadow.py) — ten adversarial submissions, all
-rejected, and the reference reproducing its baseline to `d < 1e-4`.
+[`arena/shadow.py`](arena/shadow.py) — nine adversarial submissions, all
+rejected, plus the reference reproducing its baseline to `d < 1e-4` at two seeds.
 
 **What is explicitly not defended against** (honest disclosure, would need
 Docker): `/proc/self/fd` enumeration, `ptrace`, malicious `.so`, fork bombs,

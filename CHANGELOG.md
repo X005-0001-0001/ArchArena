@@ -4,7 +4,7 @@ All notable changes to ArchArena are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] — 2026-11-30
 
 The causality gate had a blind spot, and a real submission fell into it.
 

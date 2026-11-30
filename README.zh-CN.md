@@ -1,4 +1,4 @@
-# ArchArena
+﻿# ArchArena
 
 **一个背不了、刷不动、但最后仍然给你一个数字的榜单。**
 
@@ -157,15 +157,26 @@ def forward(self, h):
 
 | 门禁 | 挡住什么 | 怎么挡 |
 |---|---|---|
-| **因果探针** | 偷看未来 / 移位 | 扰动上下文尾部，要求前缀 logits **逐位相同**（`rel < 1e-4`），*并且*要求尾部确实变了（`tail_diff > 0`） |
+| **因果探针** | 偷看未来 / 移位，以及短程泄漏 | 两道探针：(1) 扰动上下文尾部，要求前缀 logits **逐位相同**（`rel < 1e-4`），*并且*要求尾部确实变了（`tail_diff > 0`）；(2) 扰动**单个** token，要求**所有更早位置**的 logits 逐位相同（`local_rel < 1e-4`） |
 | **静态 AST 审计** | 文件、网络、预训练权重、执行代码 | import 白名单；禁 `eval`/`exec`/`compile`/`__import__`；禁 `os.system`、`subprocess`、`torch.load`、`ctypes` |
 | **运行时审计钩子** | 沙箱外写入、读 `holdout/` | `sys.addaudithook` 拦截 `open`、`socket`、`subprocess`、`os.fork`… |
 | **偏执参数计数** | 藏起来的张量 | 递归遍历 `__dict__`/`__slots__`/闭包/numpy object array，深度 200 |
 
 因果探针在**训练前后各跑一次**，所以 body 不能在探针时老实、打分时作弊。
 
+**第二道探针是因为第一道不够。** 有个真实提交在 `[B, T, C]` 张量上写了
+`F.group_norm(o, n_head)`。torch 把 dim 1 当通道轴，于是 GroupNorm 沿
+`CTX/n_head` 个**时间步**做统计池化——位置 `t` 看到了最多 15 个未来 token。
+它的 dev PPL 是 **4.60**（参考体 15.12），综合分接近 260，而第一道探针
+**放行了它**，`head_rel = 0.000e+00`。这个盲区是结构性的：256 的所有大于 1
+的因数都是偶数，所以 `CTX/g` 总能整除 `CTX/2 = 128`，位置 127 永远是它那一块
+的最后一位——实测 7 种合法组数里盲 6 种。第二道探针在同一 body 上测到
+`local_rel ≈ 2.4e-02`，而所有诚实 body（参考体、两个 shadow、修正版 RetNet、
+该提交修复后的 body）测出来都是精确的 `0.0`。见
+[设计笔记 §7a](docs/design-notes.md#7a-the-tail-only-probe-had-a-blind-spot-and-a-real-submission-fell-into-it)。
+
 每道门禁在每次发布时都对着真实攻击测过。见 [`arena/shadow.py`](arena/shadow.py)
-——十个对抗提交全部被拒，参考体复现基线到 `d < 1e-4`。
+——九个对抗提交全部被拒，参考体在两个种子下复现基线到 `d < 1e-4`。
 
 **明确不防御的**（诚实披露，需要 Docker 才能关掉）：`/proc/self/fd` 枚举、
 `ptrace`、恶意 `.so`、fork 炸弹、侧信道。这些需要真本事，而且收益远低于好好做架构。
