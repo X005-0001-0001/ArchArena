@@ -1,4 +1,4 @@
-﻿# ArchArena
+# ArchArena
 
 **A benchmark that cannot be memorised, cannot be gamed, and has a number at the end.**
 
@@ -279,6 +279,21 @@ are five tweaks of one idea, not five independent samples.
 **A rejected round is charged the worst value on every axis** (PPL 4096 = the
 perplexity of a uniform distribution, compute 0, sample 0). A submission that
 crashes does not get to drop the round.
+
+There is one exception, and it belongs to the operator, not the submitter. If a
+round is *compromised* — a session was interrupted and resumed, so the round is
+no longer a clean single attempt — it can be excluded from the mean on the
+record:
+
+```bash
+python arena/leaderboard.py score --ai <model> --rounds 1,2,4,5,6
+```
+
+`--rounds` takes a count (`5` = rounds 1–5, the default) or an explicit list
+(ranges allowed). Excluding a round is a judgement call about run conditions,
+never about the score: a round that is merely *bad* stays in. The exclusion is
+visible in the command that produced the entry, which is the point — the round
+is dropped on the record, not deleted.
 
 ---
 

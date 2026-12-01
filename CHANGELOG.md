@@ -4,6 +4,32 @@ All notable changes to ArchArena are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] — 2026-12-01
+
+A round can be compromised without being worthless.
+
+If a session is interrupted and then resumed with "go on", the resulting round is
+no longer a clean single attempt, and averaging it into the mean silently assumes
+that it is. Re-running the round is the correct fix, but at this size it can be
+prohibitively expensive — so the referee now lets a round be excluded on the
+record instead of deleted.
+
+### Added
+
+- `--rounds` accepts an explicit list as well as a count:
+  `--rounds 5` (default, rounds 1..5), `--rounds 1,2,4,5,6` (drop round 3),
+  `--rounds 1-3,5` (ranges allowed). Both `leaderboard.py new` and `score`
+  accept the list form.
+
+### Fixed
+
+- `aggregate` labelled each row with its enumerate index, so scoring a subset
+  renumbered it `1..N` and reported the wrong round numbers — round 4's data
+  could be reported as round 3. Rows now carry the real round number.
+- The rendered table and `list` output printed `/{ROUNDS}` from the global
+  constant, so an entry scored over four rounds claimed `4/5`. They now show the
+  actual number of scored rounds.
+
 ## [1.2.0] — 2026-11-30
 
 The causality gate had a blind spot, and a real submission fell into it.
