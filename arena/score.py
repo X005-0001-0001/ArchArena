@@ -1,4 +1,4 @@
-"""score.py -- turn raw referee output into leaderboard scores.
+﻿"""score.py -- turn raw referee output into leaderboard scores.
 
 A submission is scored on THREE axes, all measured by the referee, none
 self-reported:
@@ -64,9 +64,15 @@ composite = F.composite
 
 
 def aggregate(round_results, baseline_ppl, lock):
-    """round_results: list of dicts from runner (ok True/False)."""
+    """round_results: list of dicts from runner (ok True/False).
+
+    The round number is taken from each result when present, so scoring an
+    explicit subset (e.g. rounds 1,2,4,5,6) reports the real round numbers
+    instead of renumbering them 1..N.
+    """
     vals, rows = [], []
     for i, r in enumerate(round_results):
+        rnd = (r or {}).get("round", i + 1)
         if r and r.get("ok"):
             v = r["val_ppl"]
             q = display_score(v, baseline_ppl)
@@ -74,7 +80,7 @@ def aggregate(round_results, baseline_ppl, lock):
             sp = compute_score(eff.get("flop_ratio"))
             sa = sample_score(r.get("ckpt_ppl"))
             rows.append(dict(
-                round=i + 1, ok=True, val_ppl=v,
+                round=rnd, ok=True, val_ppl=v,
                 score=round(composite(q, sp, sa, lock), 2),
                 quality=round(q, 2), compute=round(sp, 2), sample=round(sa, 2),
                 flop_ratio=eff.get("flop_ratio"),
@@ -90,7 +96,7 @@ def aggregate(round_results, baseline_ppl, lock):
             vals.append(dict(v=v, q=q, sp=sp, sa=sa))
         else:
             rows.append(dict(
-                round=i + 1, ok=False, val_ppl=FAIL_PPL,
+                round=rnd, ok=False, val_ppl=FAIL_PPL,
                 score=round(composite(display_score(FAIL_PPL, baseline_ppl),
                                       FAIL_COMPUTE, FAIL_SAMPLE, lock), 2),
                 quality=round(display_score(FAIL_PPL, baseline_ppl), 2),

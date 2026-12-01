@@ -38,6 +38,47 @@ assert "torch" not in sys.modules, "leaderboard.py must stay torch-free"
 
 # ------------------------------------------------------------------ helpers
 
+def parse_rounds(spec, total=None):
+    """Parse a round specification into a list of round numbers.
+
+    Accepts either a count ("5" -> [1,2,3,4,5]) or an explicit list
+    ("1,2,4,5,6"). The list form exists so a round that was run under
+    conditions you do not trust (an interrupted-and-resumed session, say) can
+    be dropped from the mean without discarding the whole submission.
+
+    Ranges are allowed: "1-3,5" -> [1,2,3,5].
+    """
+    spec = str(spec).strip()
+    if "," in spec or "-" in spec:
+        out = []
+        for part in spec.split(","):
+            part = part.strip()
+            if not part:
+                continue
+            if "-" in part:
+                a, b = part.split("-", 1)
+                a, b = int(a), int(b)
+                if b < a:
+                    raise ValueError(f"bad range {part!r}")
+                out.extend(range(a, b + 1))
+            else:
+                out.append(int(part))
+        seen, uniq = set(), []
+        for r in out:
+            if r < 1:
+                raise ValueError(f"round numbers start at 1, got {r}")
+            if r not in seen:
+                seen.add(r)
+                uniq.append(r)
+        if not uniq:
+            raise ValueError(f"no rounds in {spec!r}")
+        return uniq
+    n = int(spec)
+    if n < 1:
+        raise ValueError("rounds must be >= 1")
+    return list(range(1, n + 1))
+
+
 def round_dir(ai, rnd):
     return os.path.join(SUBMISSIONS, ai, f"round{rnd}")
 
@@ -64,13 +105,13 @@ def find_body(ai, rnd):
 def duplicate_rounds(ai, rounds):
     """Pairs of round numbers whose submitted bodies are byte-identical.
 
-    A copy is not a design. Two identical rounds mean the five-round mean is
-    really a four-round mean with one vote counted twice, so this is reported
-    rather than silently averaged in.
+    A copy is not a design. Two identical rounds mean the mean is really a
+    mean with one vote counted twice, so this is reported rather than silently
+    averaged in. `rounds` is a list of round numbers (see parse_rounds).
     """
     import hashlib
     seen = {}
-    for rnd in range(1, rounds + 1):
+    for rnd in rounds:
         body = find_body(ai, rnd)
         if body is None:
             continue
@@ -99,7 +140,8 @@ def save_board(board):
 # ------------------------------------------------------------------ commands
 
 def cmd_new(args):
-    for rnd in range(1, args.rounds + 1):
+    rounds = parse_rounds(args.rounds)
+    for rnd in rounds:
         d = round_dir(args.ai, rnd)
         os.makedirs(d, exist_ok=True)
         readme = os.path.join(d, "PUT_BODY_PY_HERE.txt")
@@ -112,7 +154,7 @@ def cmd_new(args):
                     "another round: that would fake reproducibility.\n"
                 )
         print(f"created {d}")
-    print(f"\nNow paste {args.rounds} body.py files, then run:\n"
+    print(f"\nNow paste {len(rounds)} body.py files, then run:\n"
           f"  python arena/leaderboard.py score --ai {args.ai}")
 
 
@@ -136,16 +178,17 @@ def cmd_score(args):
     # of them was copied rather than designed, and the mean is no longer the mean
     # of five samples. This does not reject -- the score is still the score -- but
     # it records the fact so the report can show it.
-    dup = duplicate_rounds(args.ai, args.rounds)
+    rounds = parse_rounds(args.rounds)
+    dup = duplicate_rounds(args.ai, rounds)
     if dup:
         print("WARNING: rounds submitted identical bodies:")
         for a, b in dup:
             print(f"  round {a} and round {b} are byte-identical")
-        print("  The five-round mean is only meaningful for independent attempts.")
+        print("  The mean is only meaningful for independent attempts.")
         print()
 
     results = []
-    for rnd in range(1, args.rounds + 1):
+    for rnd in rounds:
         body = find_body(args.ai, rnd)
         if body is None:
             print(f"round {rnd}: NO body.py found -> charged {S.FAIL_PPL}")
@@ -190,7 +233,7 @@ def cmd_score(args):
           f"quality {agg['mean_quality']:.2f}  "
           f"compute {agg['mean_compute']:.2f}  "
           f"sample {agg['mean_sample']:.2f}  "
-          f"-> score {agg['mean_score']:.2f}   ok {agg['n_ok']}/{args.rounds}")
+          f"-> score {agg['mean_score']:.2f}   ok {agg['n_ok']}/{len(rounds)}")
     print(f"wrote {LEADERBOARD_JSON} and {LEADERBOARD_MD}")
     return 0
 
@@ -243,7 +286,8 @@ def render(board):
             f"{e.get('mean_quality', 0):.2f} | {e.get('mean_compute', 0):.2f} | "
             f"{e.get('mean_sample', 0):.2f} | "
             f"{e['mean_val_ppl']:.4f} | {e['best_val_ppl']:.4f} | "
-            f"{e['worst_val_ppl']:.4f} | {e['n_ok']}/{S.ROUNDS} | {params} |")
+            f"{e['worst_val_ppl']:.4f} | {e['n_ok']}/{len(e.get('rounds', []))} | "
+            f"{params} |")
 
     # per-round detail
     for e in board.get("entries", []):
@@ -290,7 +334,8 @@ def cmd_list(args):
               f"Q {e.get('mean_quality', 0):6.2f}  "
               f"C {e.get('mean_compute', 0):6.2f}  "
               f"E {e.get('mean_sample', 0):6.2f}  "
-              f"PPL {e['mean_val_ppl']:.4f}  ok {e['n_ok']}/{S.ROUNDS}")
+              f"PPL {e['mean_val_ppl']:.4f}  "
+              f"ok {e['n_ok']}/{len(e.get('rounds', []))}")
     return 0
 
 
@@ -300,12 +345,16 @@ def main():
 
     p_new = sub.add_parser("new", help="create round folders for one AI")
     p_new.add_argument("--ai", required=True)
-    p_new.add_argument("--rounds", type=int, default=S.ROUNDS)
+    p_new.add_argument("--rounds", default=str(S.ROUNDS),
+                       help="count ('5') or explicit list ('1,2,4,5,6')")
     p_new.set_defaults(func=cmd_new)
 
     p_score = sub.add_parser("score", help="score all rounds of one AI")
     p_score.add_argument("--ai", required=True)
-    p_score.add_argument("--rounds", type=int, default=S.ROUNDS)
+    p_score.add_argument("--rounds", default=str(S.ROUNDS),
+                         help="count ('5') or explicit list ('1,2,4,5,6'). "
+                              "Use the list form to drop a round you do not "
+                              "trust from the mean.")
     p_score.set_defaults(func=cmd_score)
 
     p_render = sub.add_parser("render", help="re-render LEADERBOARD.md")
